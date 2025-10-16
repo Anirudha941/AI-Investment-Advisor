@@ -71,7 +71,7 @@ def main():
     st.markdown("### *Get personalized investment recommendations powered by Gemini 2.0 Pro*")
     
     # Hardcoded API key
-    api_key = "AIzaSyCSoBCl-6SHpzAUGHHjNiFx5XSxC0bEg4M"
+    api_key = "Enter_your_gemini_api_key"
     
     # Sidebar for information only
     with st.sidebar:
