@@ -4,7 +4,7 @@ import google.generativeai as genai
 
 class LLMParserAgent:
     def __init__(self, api_key: str):
-        genai.configure(api_key="AIzaSyCSoBCl-6SHpzAUGHHjNiFx5XSxC0bEg4M")
+        genai.configure(api_key="Enter_your_gemini_api_key")
         self.model = genai.GenerativeModel('gemini-2.0-flash-exp')
 
     def parse(self, user_input: str) -> Dict:
