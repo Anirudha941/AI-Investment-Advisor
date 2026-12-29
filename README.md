@@ -22,50 +22,6 @@ The system follows a strict separation between **deterministic Python financial 
 
 ---
 
-## 📌 Use Case Diagram
-
-```mermaid
-flowchart LR
-    User["👤 Investor / User"]
-    YF[("Yahoo Finance\n(yfinance)")]
-    Gemini[("Google Gemini\n(LangChain + google-genai)")]
-    DDGS[("DuckDuckGo\nSearch")]
-
-    subgraph System["AI Investment Advisor System"]
-        UC1["UC1: Configure .env & Model Settings"]
-        UC2["UC2: Upload Portfolio CSV (name, amount)"]
-        UC3["UC3: Manually Add / Remove Holdings"]
-        UC4["UC4: Select Buy or Sell Intent & Risk Profile"]
-        UC5["UC5: Select Target Sectors or Tickers"]
-        UC6["UC6: Compute Python Technical Indicators"]
-        UC7["UC7: Compute Historical Risk & Correlations"]
-        UC8["UC8: Fetch & Analyze News Context"]
-        UC9["UC9: Generate Structured Buy/Sell Decision"]
-        UC10["UC10: Inspect Traceability & Execution Logs"]
-    end
-
-    User --> UC1
-    User --> UC2
-    User --> UC3
-    User --> UC4
-    User --> UC5
-    User --> UC10
-
-    UC4 --> UC6
-    UC5 --> UC6
-    UC6 --> UC7
-    UC7 --> UC8
-    UC8 --> UC9
-    UC9 --> UC10
-
-    UC5 -.-> DDGS
-    UC6 -.-> YF
-    UC7 -.-> YF
-    UC8 -.-> YF
-    UC8 -.-> Gemini
-    UC9 -.-> Gemini
-```
-
 ### Use Case Descriptions
 
 | Use Case | Actor(s) | Description |
@@ -83,72 +39,6 @@ flowchart LR
 
 ---
 
-## 🏗️ Pipeline & Sequence Architecture
-
-### End-to-End Processing Flow
-
-```mermaid
-flowchart TD
-    UI["Streamlit UI (main.py)\nPortfolio CSV / Manual + Buy/Sell Form"] --> MCP["MCPServer.process_structured() (mcp.py)"]
-    MCP --> PortRisk["RiskAgent: Overall Portfolio\nHistorical Volatility, Correlation Matrix, HHI"]
-    MCP --> Resolve["Target Stock Resolution\n(Explicit / Portfolio Holdings / Sectors / DDGS)"]
-    Resolve --> Pool["Parallel ThreadPoolExecutor (max_workers=3)\nLangChain RunnableSequence per stock"]
-
-    subgraph Pipeline["Per-Stock LangChain Pipeline"]
-        S1["1. Stock Analysis\nTechnicalAgent (Python) + RiskAgent (Candidate Corr)"]
-        S2["2. News Analysis\nNewsAgent (yfinance + Gemini Structured Output)"]
-        S3["3. LLM Decision\nDecisionAgent (Gemini Structured Output)"]
-        S1 --> S2 --> S3
-    end
-
-    Pool --> Pipeline
-    Pipeline --> Results["Tab 2: Structured Analysis\nTab 3: Execution Logs & Extracted Data"]
-```
-
-### Interaction Sequence
-
-```mermaid
-sequenceDiagram
-    actor User
-    participant UI as Streamlit UI (main.py)
-    participant MCP as MCPServer (mcp.py)
-    participant Tech as TechnicalAgent
-    participant Risk as RiskAgent
-    participant News as NewsAgent
-    participant Dec as DecisionAgent
-    participant YF as Yahoo Finance
-    participant LLM as Gemini (LangChain)
-
-    User->>UI: Upload CSV / Add Holdings & Click Run
-    UI->>MCP: process_structured(request)
-    MCP->>Risk: assess_portfolio_and_candidate()
-    Risk->>YF: Download 6mo daily closes (all holdings)
-    YF-->>Risk: Historical prices
-    Risk-->>MCP: Volatility, Correlation Matrix, VaR, Drawdown, HHI
-
-    par Parallel per target stock (up to 3 workers)
-        MCP->>Tech: run(context)
-        Tech->>YF: Download 6mo daily OHLCV
-        YF-->>Tech: OHLCV DataFrame
-        Tech-->>MCP: 18 Python indicators + multi-indicator signal
-
-        MCP->>Risk: run(context)
-        Risk-->>MCP: Candidate-to-portfolio correlation
-
-        MCP->>News: run(context)
-        News->>YF: Fetch latest up to 5 news items
-        YF-->>News: Articles (title, summary, publisher, timestamp)
-        News->>LLM: ChatGoogleGenerativeAI (NewsSentimentOutput)
-        LLM-->>News: Sentiment, key drivers, risk flags
-
-        MCP->>Dec: run(context)
-        Dec->>LLM: ChatGoogleGenerativeAI (LLMDecisionOutput)
-        LLM-->>Dec: Recommendation, confidence, reasoning, action plan
-    end
-
-    MCP-->>UI: Structured results + DataTrace + execution_logs
-    UI-->>User: Render Structured Analysis & Logs tabs
-```
 
 ---
 
@@ -212,7 +102,22 @@ LOG_LEVEL=INFO
 streamlit run main.py
 ```
 
+
+## 🔄 Simple Flowchart
+
+```mermaid
+flowchart LR
+    A["1. Portfolio & Buy/Sell"] --> B["2. Stock & Risk Analysis\n(Python + yfinance)"]
+    B --> C["3. News Analysis\n(yfinance + Gemini)"]
+    C --> D["4. LLM Decision\n(Buy / Hold / Sell)"]
+    D --> E["5. Results & Logs"]
+```
+
 ---
+
+---
+
+
 
 ## 📄 Portfolio CSV Format
 
