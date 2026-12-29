@@ -1,22 +1,30 @@
+from datetime import datetime
+from typing import Dict, List
 from duckduckgo_search import DDGS
-from typing import List, Dict
+
+from utils.logger import get_logger
+
+logger = get_logger("GrowthStockAgent")
+
 
 class GrowthStockAgent:
-    def __init__(self):
-        pass
+    """Discovers candidate stocks via DuckDuckGo search using the current year."""
 
-    def find_growing_stocks(self, sector: str, max_results=3) -> List[Dict]:
-        query = f"Top growing companies in {sector} India 2025"
-        results = DDGS().text(keywords=query, max_results=max_results)
+    def find_growing_stocks(self, sector: str, max_results: int = 3) -> List[Dict]:
+        year = datetime.now().year
+        query = f"Top growing companies in {sector} India {year}"
+        try:
+            results = DDGS().text(keywords=query, max_results=max_results)
+        except Exception as exc:
+            logger.warning("DuckDuckGo search failed for sector '%s': %s", sector, exc)
+            return []
 
-        stocks = []
+        stocks: List[Dict] = []
         for r in results:
-            title = r.get("title", "")
-            snippet = r.get("body", "")
-            # crude extraction: find symbols in title (must improve for production)
-            # For demo, assume user will verify recommended stocks
-            stocks.append({"name": title, "reason": snippet})
-
+            stocks.append({
+                "name": r.get("title", ""),
+                "reason": r.get("body", ""),
+            })
             if len(stocks) >= max_results:
                 break
         return stocks

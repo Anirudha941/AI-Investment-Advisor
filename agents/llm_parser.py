@@ -1,53 +1,76 @@
-import json
-from typing import Dict
-import google.generativeai as genai
+from typing import Dict, Optional
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_google_genai import ChatGoogleGenerativeAI
+
+from utils.config import get_gemini_api_key, get_gemini_model, now_iso
+from utils.logger import RunLogCollector, get_logger
+from utils.schemas import ParsedInputOutput
+
+logger = get_logger("LLMParserAgent")
+
 
 class LLMParserAgent:
-    def __init__(self, api_key: str):
-        genai.configure(api_key="Enter_your_gemini_api_key")
-        self.model = genai.GenerativeModel('gemini-2.0-flash-exp')
+    """Parses optional natural-language queries using LangChain + google-genai."""
 
-    def parse(self, user_input: str) -> Dict:
-        prompt = f"""
-Extract the following information from the user input and return ONLY a valid JSON object:
-- investments: list of {{"symbol": string, "amount": float}}
-- current_portfolio_value: float
-- sector_interest: string
+    def __init__(self, api_key: Optional[str] = None, model_name: Optional[str] = None):
+        self.api_key = get_gemini_api_key(api_key)
+        self.model_name = get_gemini_model(model_name)
+        self.llm = None
 
-User input: '''{user_input}'''
+        if self.api_key:
+            self.llm = ChatGoogleGenerativeAI(
+                model=self.model_name,
+                google_api_key=self.api_key,
+                timeout=30,
+                max_retries=1,
+                max_output_tokens=500,
+            )
 
-Return ONLY a JSON object with keys: investments, current_portfolio_value, sector_interest.
-If some info is missing, use null.
-Do not include any explanation or additional text, just the JSON.
-"""
+    def parse(self, user_input: str, run_logs: Optional[RunLogCollector] = None) -> Dict:
+        if not self.llm:
+            msg = "GEMINI_API_KEY not configured; returning empty parsed context."
+            logger.warning(msg)
+            if run_logs:
+                run_logs.add("LLMParser", msg, level="WARNING")
+            return {
+                "action": "buy",
+                "investments": [],
+                "current_portfolio_value": None,
+                "sector_interest": None,
+                "target_symbols": [],
+                "trace": {"source": "fallback", "fetched_at": now_iso()},
+            }
+
+        prompt = ChatPromptTemplate.from_messages([
+            (
+                "system",
+                "You extract structured portfolio and buy/sell intent from user text. "
+                "Return only accurate values present in the text; use null when absent.",
+            ),
+            ("human", "User input:\n'''{user_input}'''"),
+        ])
 
         try:
-            response = self.model.generate_content(
-                prompt,
-                generation_config=genai.types.GenerationConfig(
-                    temperature=0,
-                    max_output_tokens=300
-                )
-            )
-            
-            text = response.text.strip()
-            
-            # Clean up the response to extract JSON
-            if '```json' in text:
-                text = text.split('```json')[1].split('```')[0].strip()
-            elif '```' in text:
-                text = text.split('```')[1].strip()
-            
-            # Try to find JSON object in the text
-            start_idx = text.find('{')
-            end_idx = text.rfind('}') + 1
-            if start_idx != -1 and end_idx > start_idx:
-                text = text[start_idx:end_idx]
-            
-            parsed = json.loads(text)
-            
-        except (json.JSONDecodeError, Exception) as e:
-            print(f"LLM parsing error: {e}")
-            parsed = {"investments": [], "current_portfolio_value": None, "sector_interest": None}
-            
-        return parsed
+            chain = prompt | self.llm.with_structured_output(ParsedInputOutput)
+            result: ParsedInputOutput = chain.invoke({"user_input": user_input})
+            data = result.model_dump()
+            data["trace"] = {
+                "source": f"Gemini via LangChain ({self.model_name})",
+                "fetched_at": now_iso(),
+            }
+            logger.info("Parsed natural language input via %s", self.model_name)
+            if run_logs:
+                run_logs.add("LLMParser", "Parsed natural language input", data=data)
+            return data
+        except Exception as e:
+            logger.error("LLM parsing error: %s", e)
+            if run_logs:
+                run_logs.add("LLMParser", f"Parsing failed: {e}", level="ERROR")
+            return {
+                "action": "buy",
+                "investments": [],
+                "current_portfolio_value": None,
+                "sector_interest": None,
+                "target_symbols": [],
+                "trace": {"source": "error_fallback", "fetched_at": now_iso()},
+            }
